@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyBQzhnRGYIeangfbPHlRJZ1_1bgF3IKXUo",
+  "appId": "1:550466165762:web:469d545882177fe4d09b1b",
+  "authDomain": "lively-vim-ktpdm.firebaseapp.com",
+  "messagingSenderId": "550466165762",
+  "projectId": "lively-vim-ktpdm",
+  "projectNumber": "550466165762",
+  "storageBucket": "lively-vim-ktpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "creatorpulse-db"
+}

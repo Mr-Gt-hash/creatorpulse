@@ -1,0 +1,253 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection creatorConfigs (ID: user uid) -> fields: ownerId: string (required, immutable, <= 128), youtubeChannelId: string (<= 128), youtubeChannelTitle: string (<= 120), youtubeApiKey: string (<= 256), youtubeOAuthToken: string (<= 2048), geminiApiKey: string (<= 256), instagramHandle: string (<= 80), instagramAccessToken: string (<= 2048), nicheTopics: string (<= 400), updatedAt: string (required, <= 64)
+// - Collection feedCards (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), type: string (required, <= 32), title: string (required, <= 200), summary: string (required, <= 1000), targetVideoId: string (<= 64), targetVideoTitle: string (<= 200), suggestedValue: string (<= 1000), status: string (required, <= 24), impact: string (<= 16), createdAt: string (required, immutable, <= 64)
+// - Collection ideas (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), title: string (required, <= 200), viewPrediction: string (required, <= 24), status: string (required, <= 24), topic: string (<= 200), hook: string (<= 600), outline: string (<= 4000), tags: string (<= 600), thumbnailPrompt: string (<= 500), source: string (<= 64), createdAt: string (required, immutable, <= 64)
+// - Collection competitors (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), platform: string (required, <= 24), channelId: string (<= 128), handle: string (required, <= 100), title: string (required, <= 160), thumbnailUrl: string (<= 500), subscribers: number (required, >= 0), totalViews: number (required, >= 0), videoCount: number (>= 0), avgViews: number (>= 0), latestVph: number (>= 0), updatedAt: string (required, <= 64)
+// - Collection savedKeywords (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), keyword: string (required, <= 160), overallScore: number (required, 0..100), searchVolume: number (0..100), competition: number (0..100), category: string (<= 64), createdAt: string (required, immutable, <= 64)
+// - Collection coachMessages (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), sessionId: string (required, <= 80), role: string (required, <= 16), mode: string (required, <= 24), content: string (required, <= 8000), createdAt: string (required, immutable, <= 64)
+// - Collection instagramPlans (ID: auto) -> fields: ownerId: string (required, immutable, <= 128), title: string (required, <= 200), platform: string (required, <= 32), sourceVideoUrl: string (<= 500), hook: string (<= 500), caption: string (<= 2200), hashtags: string (<= 500), overallScore: number (0..100), status: string (required, <= 24), createdAt: string (required, immutable, <= 64)
+//
+// Access Matrix:
+// - All 7 collections are strictly private per creator (ownerId == request.auth.uid).
+// - creatorConfigs/{configId}: get/list/delete -> owner (configId == request.auth.uid && resource.data.ownerId == request.auth.uid); create -> owner with valid schema; update -> owner with valid schema and immutable ownerId.
+// - feedCards, ideas, competitors, savedKeywords, coachMessages, instagramPlans: get/list/delete -> owner (resource.data.ownerId == request.auth.uid); create -> authenticated caller with request.resource.data.ownerId == request.auth.uid and valid schema; update -> owner with valid schema and immutable ownerId (plus immutable createdAt where present).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStrLen(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumMin(data, key, minVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal);
+    }
+
+    function isOptNumRange(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidCreatorConfig(data) {
+      return hasRequiredFields(data, ['ownerId', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'youtubeChannelId', 'youtubeChannelTitle',
+          'youtubeApiKey', 'youtubeOAuthToken', 'geminiApiKey',
+          'instagramHandle', 'instagramAccessToken', 'nicheTopics', 'updatedAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && isStrLen(data.updatedAt, 1, 64)
+        && isOptStr(data, 'youtubeChannelId', 128)
+        && isOptStr(data, 'youtubeChannelTitle', 120)
+        && isOptStr(data, 'youtubeApiKey', 256)
+        && isOptStr(data, 'youtubeOAuthToken', 2048)
+        && isOptStr(data, 'geminiApiKey', 256)
+        && isOptStr(data, 'instagramHandle', 80)
+        && isOptStr(data, 'instagramAccessToken', 2048)
+        && isOptStr(data, 'nicheTopics', 400);
+    }
+
+    function isValidFeedCard(data) {
+      return hasRequiredFields(data, ['ownerId', 'type', 'title', 'summary', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'type', 'title', 'summary', 'targetVideoId',
+          'targetVideoTitle', 'suggestedValue', 'status', 'impact', 'createdAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && data.type in ['title', 'thumbnail', 'tags', 'description', 'trending', 'outlier', 'traffic', 'milestone']
+        && isStrLen(data.title, 1, 200)
+        && isStrLen(data.summary, 1, 1000)
+        && data.status in ['active', 'applied', 'dismissed']
+        && isStrLen(data.createdAt, 1, 64)
+        && isOptStr(data, 'targetVideoId', 64)
+        && isOptStr(data, 'targetVideoTitle', 200)
+        && isOptStr(data, 'suggestedValue', 1000)
+        && (!('impact' in data) || data.impact in ['high', 'medium', 'low']);
+    }
+
+    function isValidIdea(data) {
+      return hasRequiredFields(data, ['ownerId', 'title', 'viewPrediction', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'title', 'viewPrediction', 'status', 'topic',
+          'hook', 'outline', 'tags', 'thumbnailPrompt', 'source', 'createdAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && isStrLen(data.title, 1, 200)
+        && data.viewPrediction in ['Very High', 'High', 'Medium', 'Low']
+        && data.status in ['saved', 'dismissed', 'blueprint']
+        && isStrLen(data.createdAt, 1, 64)
+        && isOptStr(data, 'topic', 200)
+        && isOptStr(data, 'hook', 600)
+        && isOptStr(data, 'outline', 4000)
+        && isOptStr(data, 'tags', 600)
+        && isOptStr(data, 'thumbnailPrompt', 500)
+        && isOptStr(data, 'source', 64);
+    }
+
+    function isValidCompetitor(data) {
+      return hasRequiredFields(data, ['ownerId', 'platform', 'handle', 'title', 'subscribers', 'totalViews', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'platform', 'channelId', 'handle', 'title', 'thumbnailUrl',
+          'subscribers', 'totalViews', 'videoCount', 'avgViews', 'latestVph', 'updatedAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && data.platform in ['youtube', 'instagram']
+        && isStrLen(data.handle, 1, 100)
+        && isStrLen(data.title, 1, 160)
+        && data.subscribers is number && data.subscribers >= 0
+        && data.totalViews is number && data.totalViews >= 0
+        && isStrLen(data.updatedAt, 1, 64)
+        && isOptStr(data, 'channelId', 128)
+        && isOptStr(data, 'thumbnailUrl', 500)
+        && isOptNumMin(data, 'videoCount', 0)
+        && isOptNumMin(data, 'avgViews', 0)
+        && isOptNumMin(data, 'latestVph', 0);
+    }
+
+    function isValidSavedKeyword(data) {
+      return hasRequiredFields(data, ['ownerId', 'keyword', 'overallScore', 'createdAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'keyword', 'overallScore', 'searchVolume', 'competition', 'category', 'createdAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && isStrLen(data.keyword, 1, 160)
+        && data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 100
+        && isStrLen(data.createdAt, 1, 64)
+        && isOptNumRange(data, 'searchVolume', 0, 100)
+        && isOptNumRange(data, 'competition', 0, 100)
+        && isOptStr(data, 'category', 64);
+    }
+
+    function isValidCoachMessage(data) {
+      return hasRequiredFields(data, ['ownerId', 'sessionId', 'role', 'mode', 'content', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'sessionId', 'role', 'mode', 'content', 'createdAt'])
+        && isStrLen(data.ownerId, 1, 128)
+        && isStrLen(data.sessionId, 1, 80)
+        && data.role in ['user', 'assistant']
+        && data.mode in ['regular', 'deep', 'max']
+        && isStrLen(data.content, 1, 8000)
+        && isStrLen(data.createdAt, 1, 64);
+    }
+
+    function isValidInstagramPlan(data) {
+      return hasRequiredFields(data, ['ownerId', 'title', 'platform', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'title', 'platform', 'sourceVideoUrl', 'hook',
+          'caption', 'hashtags', 'overallScore', 'status', 'createdAt'
+        ])
+        && isStrLen(data.ownerId, 1, 128)
+        && isStrLen(data.title, 1, 200)
+        && data.platform in ['instagram', 'youtube_shorts']
+        && data.status in ['draft', 'ready', 'published']
+        && isStrLen(data.createdAt, 1, 64)
+        && isOptStr(data, 'sourceVideoUrl', 500)
+        && isOptStr(data, 'hook', 500)
+        && isOptStr(data, 'caption', 2200)
+        && isOptStr(data, 'hashtags', 500)
+        && isOptNumRange(data, 'overallScore', 0, 100);
+    }
+
+    match /creatorConfigs/{configId} {
+      allow get: if isOwner(configId) && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow delete: if isOwner(configId) && resource != null && resource.data.ownerId == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(configId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCreatorConfig(request.resource.data);
+      allow update: if isOwner(configId)
+        && resource.data.ownerId == request.auth.uid
+        && isValidCreatorConfig(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /feedCards/{cardId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidFeedCard(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidFeedCard(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /ideas/{ideaId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidIdea(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidIdea(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /competitors/{competitorId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCompetitor(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidCompetitor(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /savedKeywords/{keywordId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSavedKeyword(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidSavedKeyword(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /coachMessages/{messageId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCoachMessage(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidCoachMessage(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /instagramPlans/{planId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidInstagramPlan(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidInstagramPlan(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+  }
+}

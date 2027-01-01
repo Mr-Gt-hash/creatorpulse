@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "lively-vim-ktpdm",
+    "production": "lively-vim-ktpdm"
+  }
+}

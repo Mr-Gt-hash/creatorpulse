@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "CreatorConfig": {
+      "title": "CreatorConfig",
+      "description": "Per-user channel connections, niche preferences, and BYOK API keys",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "youtubeChannelId": { "type": "string", "maxLength": 128 },
+        "youtubeChannelTitle": { "type": "string", "maxLength": 120 },
+        "youtubeApiKey": { "type": "string", "maxLength": 256 },
+        "youtubeOAuthToken": { "type": "string", "maxLength": 2048 },
+        "geminiApiKey": { "type": "string", "maxLength": 256 },
+        "instagramHandle": { "type": "string", "maxLength": 80 },
+        "instagramAccessToken": { "type": "string", "maxLength": 2048 },
+        "nicheTopics": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "updatedAt"]
+    },
+    "FeedCard": {
+      "title": "FeedCard",
+      "description": "Actionable optimization card surfaced on the Home Feed",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "targetVideoId": { "type": "string", "maxLength": 64 },
+        "targetVideoTitle": { "type": "string", "maxLength": 200 },
+        "suggestedValue": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "maxLength": 24 },
+        "impact": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "type", "title", "summary", "status", "createdAt"]
+    },
+    "VideoIdea": {
+      "title": "VideoIdea",
+      "description": "Daily Idea or saved Video Blueprint",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "viewPrediction": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "maxLength": 24 },
+        "topic": { "type": "string", "maxLength": 200 },
+        "hook": { "type": "string", "maxLength": 600 },
+        "outline": { "type": "string", "maxLength": 4000 },
+        "tags": { "type": "string", "maxLength": 600 },
+        "thumbnailPrompt": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "title", "viewPrediction", "status", "createdAt"]
+    },
+    "Competitor": {
+      "title": "Competitor",
+      "description": "Tracked YouTube or Instagram competitor channel",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "platform": { "type": "string", "maxLength": 24 },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "handle": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 160 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "subscribers": { "type": "number" },
+        "totalViews": { "type": "number" },
+        "videoCount": { "type": "number" },
+        "avgViews": { "type": "number" },
+        "latestVph": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "platform", "handle", "title", "subscribers", "totalViews", "updatedAt"]
+    },
+    "SavedKeyword": {
+      "title": "SavedKeyword",
+      "description": "Saved keyword research entry with volume and competition metrics",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "keyword": { "type": "string", "maxLength": 160 },
+        "overallScore": { "type": "number" },
+        "searchVolume": { "type": "number" },
+        "competition": { "type": "number" },
+        "category": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "keyword", "overallScore", "createdAt"]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "AI Coach conversation message",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 16 },
+        "mode": { "type": "string", "maxLength": 24 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "sessionId", "role", "mode", "content", "createdAt"]
+    },
+    "InstagramPlan": {
+      "title": "InstagramPlan",
+      "description": "Instagram Reels scorecard or YouTube-to-Shorts repurpose clip plan",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "platform": { "type": "string", "maxLength": 32 },
+        "sourceVideoUrl": { "type": "string", "maxLength": 500 },
+        "hook": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 2200 },
+        "hashtags": { "type": "string", "maxLength": 500 },
+        "overallScore": { "type": "number" },
+        "status": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "title", "platform", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/creatorConfigs/{configId}": {
+      "schema": "CreatorConfig",
+      "description": "User channel and BYOK API configuration"
+    },
+    "/feedCards/{cardId}": {
+      "schema": "FeedCard",
+      "description": "Personalized Home Feed action cards"
+    },
+    "/ideas/{ideaId}": {
+      "schema": "VideoIdea",
+      "description": "Saved Daily Ideas and Video Blueprints"
+    },
+    "/competitors/{competitorId}": {
+      "schema": "Competitor",
+      "description": "Tracked competitor channels across YouTube and Instagram"
+    },
+    "/savedKeywords/{keywordId}": {
+      "schema": "SavedKeyword",
+      "description": "Saved keyword opportunities"
+    },
+    "/coachMessages/{messageId}": {
+      "schema": "CoachMessage",
+      "description": "Persisted AI Coach conversation history"
+    },
+    "/instagramPlans/{planId}": {
+      "schema": "InstagramPlan",
+      "description": "Instagram Reels and Shorts repurpose plans"
+    }
+  }
+}
