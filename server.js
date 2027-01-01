@@ -21,8 +21,74 @@ const adminAuth = getAuth(adminApp);
 const adminDb = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+const ALLOWED_ORIGINS = new Set([
+  'https://creatorpulse-550466165762.asia-southeast1.run.app',
+  'https://creatorpulse-hxnps2aa7a-as.a.run.app',
+  'http://localhost:8080',
+  'http://localhost:5173',
+]);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'none';");
+  next();
+});
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || ALLOWED_ORIGINS.has(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Origin not allowed by CORS'));
+      }
+    },
+  })
+);
+app.use(express.json({ limit: '512kb' }));
+
+const rateBuckets = new Map();
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQ = 60;
+
+function apiRateLimiter(req, res, next) {
+  if (req.path === '/health') return next();
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  let bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.start >= RATE_WINDOW_MS) {
+    bucket = { start: now, count: 0 };
+  }
+  bucket.count += 1;
+  rateBuckets.set(key, bucket);
+  if (rateBuckets.size > 2000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (now - v.start >= RATE_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
+  if (bucket.count > RATE_MAX_REQ) {
+    const retryAfter = Math.ceil((RATE_WINDOW_MS - (now - bucket.start)) / 1000);
+    res.setHeader('Retry-After', String(Math.max(1, retryAfter)));
+    return res.status(429).json({ error: 'Too many requests. Please wait a minute and retry.' });
+  }
+  return next();
+}
+
+app.use('/api', apiRateLimiter);
+
+function sanitizeErrorMessage(err, fallback = 'Request failed.') {
+  const raw = err instanceof Error ? err.message : String(err || fallback);
+  return raw
+    .replace(/([?&](?:key|access_token|token)=)[^&\s]+/gi, '$1[REDACTED]')
+    .slice(0, 300);
+}
 
 async function getCallerAuth(req) {
   const header = req.headers.authorization || '';
@@ -190,7 +256,7 @@ app.get('/api/health', (_req, res) => {
 
 app.post('/api/keywords/research', async (req, res) => {
   try {
-    const query = String(req.body?.query || '').trim();
+    const query = String(req.body?.query || '').trim().slice(0, 200);
     if (!query) return res.status(400).json({ error: 'Keyword query is required.' });
 
     const caller = await getCallerAuth(req);
@@ -296,13 +362,13 @@ app.post('/api/keywords/research', async (req, res) => {
       questions: scoreKeywords(suggestions.questions),
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Keyword research failed.' });
+    res.status(err.status || 500).json({ error: sanitizeErrorMessage(err, 'Keyword research failed.') });
   }
 });
 
 app.post('/api/youtube/video', async (req, res) => {
   try {
-    const videoId = extractVideoId(req.body?.videoInput || '');
+    const videoId = extractVideoId(String(req.body?.videoInput || '').slice(0, 500));
     if (!videoId) return res.status(400).json({ error: 'Valid YouTube URL or 11-character Video ID required.' });
 
     const caller = await getCallerAuth(req);
@@ -414,13 +480,13 @@ app.post('/api/youtube/video', async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Video analysis failed.' });
+    res.status(err.status || 500).json({ error: sanitizeErrorMessage(err, 'Video analysis failed.') });
   }
 });
 
 app.post('/api/youtube/outliers', async (req, res) => {
   try {
-    const query = String(req.body?.query || '').trim();
+    const query = String(req.body?.query || '').trim().slice(0, 200);
     const minViews = Number(req.body?.minViews || 0);
     const maxSubs = Number(req.body?.maxSubs || 0);
     const duration = String(req.body?.duration || 'any');
@@ -504,13 +570,13 @@ app.post('/api/youtube/outliers', async (req, res) => {
 
     res.json({ outliers });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Outlier scan failed.' });
+    res.status(err.status || 500).json({ error: sanitizeErrorMessage(err, 'Outlier scan failed.') });
   }
 });
 
 app.post('/api/youtube/channel', async (req, res) => {
   try {
-    const input = String(req.body?.channelInput || '').trim();
+    const input = String(req.body?.channelInput || '').trim().slice(0, 300);
     if (!input) return res.status(400).json({ error: 'Enter a YouTube channel ID, @handle, or URL.' });
 
     const caller = await getCallerAuth(req);
@@ -622,15 +688,16 @@ app.post('/api/youtube/channel', async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Channel audit failed.' });
+    res.status(err.status || 500).json({ error: sanitizeErrorMessage(err, 'Channel audit failed.') });
   }
 });
 
 app.post('/api/ai/coach', async (req, res) => {
   try {
-    const prompt = String(req.body?.prompt || '').trim();
-    const mode = String(req.body?.mode || 'regular');
-    const context = req.body?.context || {};
+    const prompt = String(req.body?.prompt || '').trim().slice(0, 8000);
+    const rawMode = String(req.body?.mode || 'regular');
+    const mode = ['regular', 'deep', 'max'].includes(rawMode) ? rawMode : 'regular';
+    const context = req.body?.context && typeof req.body.context === 'object' ? req.body.context : {};
     if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
 
     const caller = await getCallerAuth(req);
@@ -640,7 +707,7 @@ app.post('/api/ai/coach', async (req, res) => {
     if (geminiKey) {
       const systemPrompt = `You are CreatorPulse AI Coach — an expert YouTube and Instagram growth strategist (like vidIQ AI Coach, with zero credit restrictions).
 Mode: ${mode === 'max' ? 'Max Strategy Audit (deep, structured, multi-angle analysis)' : mode === 'deep' ? 'Deep Thinking (detailed tactical breakdown)' : 'Regular (concise, actionable)'}.
-Creator Context: ${JSON.stringify(context)}
+Creator Context: ${JSON.stringify(context).slice(0, 2000)}
 Respond with concrete, data-driven advice, specific hook/title examples, and numbered next steps. Match the user's language if they write in Hinglish/Hindi or English.`;
 
       const gRes = await fetch(
@@ -655,7 +722,7 @@ Respond with concrete, data-driven advice, specific hook/title examples, and num
       );
       const gJson = await gRes.json();
       if (!gRes.ok) {
-        return res.status(gRes.status).json({ error: gJson?.error?.message || 'Gemini API call failed.' });
+        return res.status(gRes.status).json({ error: sanitizeErrorMessage(gJson?.error?.message || 'Gemini API call failed.') });
       }
       const reply =
         gJson?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ||
@@ -664,8 +731,8 @@ Respond with concrete, data-driven advice, specific hook/title examples, and num
     }
 
     // Structured Strategy Fallback when no Gemini key is added yet
-    const niche = context?.nicheTopics || 'YouTube & Instagram growth';
-    const chTitle = context?.youtubeChannelTitle || 'your channel';
+    const niche = String(context?.nicheTopics || 'YouTube & Instagram growth').slice(0, 200);
+    const chTitle = String(context?.youtubeChannelTitle || 'your channel').slice(0, 120);
     const reply = [
       `### Strategy Blueprint (${mode.toUpperCase()} Mode — Built-in Advisor)`,
       `Based on **${chTitle}** (${niche}) and your prompt: *"${prompt}"*`,
@@ -685,7 +752,7 @@ Respond with concrete, data-driven advice, specific hook/title examples, and num
 
     res.json({ reply, provider: 'built-in-strategist' });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'AI Coach failed.' });
+    res.status(500).json({ error: sanitizeErrorMessage(err, 'AI Coach failed.') });
   }
 });
 
@@ -694,9 +761,9 @@ app.post('/api/instagram/analyze', async (req, res) => {
     const caller = await getCallerAuth(req);
     const savedCfg = caller ? await getUserConfig(caller.uid) : null;
     const igToken = String(req.body?.instagramAccessToken || savedCfg?.instagramAccessToken || '').trim();
-    const hookText = String(req.body?.hook || '').trim();
-    const captionText = String(req.body?.caption || '').trim();
-    const topic = String(req.body?.topic || 'creator workflow').trim();
+    const hookText = String(req.body?.hook || '').trim().slice(0, 500);
+    const captionText = String(req.body?.caption || '').trim().slice(0, 2200);
+    const topic = String(req.body?.topic || 'creator workflow').trim().slice(0, 200);
 
     let liveProfile = null;
     let liveMedia = [];
@@ -751,8 +818,15 @@ app.post('/api/instagram/analyze', async (req, res) => {
       suggestedHashtags,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'Instagram analysis failed.' });
+    res.status(500).json({ error: sanitizeErrorMessage(err, 'Instagram analysis failed.') });
   }
+});
+
+app.use((err, _req, res, next) => {
+  if (err && err.message === 'Origin not allowed by CORS') {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  return next(err);
 });
 
 // Serve built Vite SPA

@@ -69,6 +69,10 @@ export default function OptimizePage({ youtubeApiKey, onNavigate }) {
   ];
   const actionableScore = checks.reduce((s, c) => s + (c.ok ? 10 : 3), 0);
 
+  const isSafeHttpUrl = (val) => /^https?:\/\//i.test(String(val || '').trim());
+  const safeThumbA = isSafeHttpUrl(thumbA) ? thumbA.trim() : '';
+  const safeThumbB = isSafeHttpUrl(thumbB) ? thumbB.trim() : '';
+
   return (
     <div>
       <form className="card" onSubmit={inspectLiveVideo} style={{ marginBottom: 20 }}>
@@ -201,13 +205,13 @@ export default function OptimizePage({ youtubeApiKey, onNavigate }) {
             </label>
             <input
               className="input"
-              placeholder="Paste Thumbnail A URL or upload preview"
+              placeholder="Paste Thumbnail A URL (https://...)"
               value={thumbA}
               onChange={(e) => setThumbA(e.target.value)}
             />
             <div className="card-elevated" style={{ marginTop: 10 }}>
-              {thumbA ? (
-                <img src={thumbA} alt="Variant A" style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 8 }} />
+              {safeThumbA ? (
+                <img src={safeThumbA} alt="Variant A" style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 8 }} />
               ) : (
                 <div style={{ aspectRatio: '16/9', display: 'grid', placeItems: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
                   Variant A Preview (16:9)
@@ -222,13 +226,13 @@ export default function OptimizePage({ youtubeApiKey, onNavigate }) {
             </label>
             <input
               className="input"
-              placeholder="Paste Thumbnail B URL to compare side-by-side"
+              placeholder="Paste Thumbnail B URL (https://...)"
               value={thumbB}
               onChange={(e) => setThumbB(e.target.value)}
             />
             <div className="card-elevated" style={{ marginTop: 10 }}>
-              {thumbB ? (
-                <img src={thumbB} alt="Variant B" style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 8 }} />
+              {safeThumbB ? (
+                <img src={safeThumbB} alt="Variant B" style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 8 }} />
               ) : (
                 <div style={{ aspectRatio: '16/9', display: 'grid', placeItems: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
                   Variant B Preview (16:9)
